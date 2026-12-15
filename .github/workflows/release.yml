@@ -1,0 +1,54 @@
+name: Android release
+on:
+  push:
+    branches: [main]
+    paths: ['distribution/v1.0.0.apk', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build from source and test
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          UNSIGNED_ONLY=1 bash build.sh
+      - name: Check build and independently signed release
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          cp distribution/v1.0.0.apk saiyasune-memo.apk
+          echo 'a8103f078d6ea47df8579ac808573bd7bcc9c3e8e7f92ab23cd5094f8b8e75bb  saiyasune-memo.apk' | sha256sum -c -
+          "$tools/apksigner" verify --print-certs saiyasune-memo.apk | grep -F 'd43d8b5c3b5aff89a198324bd23f8c6f50a6c2c9ab72471b3ea6aecf005eae01'
+          for apk in unsigned.apk saiyasune-memo.apk; do
+            "$tools/aapt" dump badging "$apk" > "$apk.info"
+            grep -F "name='jp.latte.lowmemo' versionCode='1' versionName='1.0.0'" "$apk.info"
+            unzip -p "$apk" classes.dex > "$apk.dex"
+            "$tools/dexdump" "$apk.dex" > "$apk.dump"
+            grep -F 'Ljp/latte/lowmemo/Main;' "$apk.dump"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-build
+          path: unsigned.apk
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Publish verified signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp distribution/v1.0.0.apk saiyasune-memo.apk
+          gh release create v1.0.0 --target "$GITHUB_SHA" --title "最安値メモ 1.0.0" --notes "Android 8.0 以上。Actions でソースをビルド・テストし、別途ローカルで署名済みの APK を検証して配布しています。" saiyasune-memo.apk
