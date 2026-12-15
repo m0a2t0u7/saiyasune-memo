@@ -6,3 +6,4 @@
 *password*
 *pass.txt
 .env
+!distribution/v1.0.0.apk
