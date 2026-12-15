@@ -1,0 +1,8 @@
+*.p12
+*.apk
+*.idsig
+*.jks
+*.key
+*password*
+*pass.txt
+.env
